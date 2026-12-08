@@ -870,9 +870,21 @@ const FolderPage = () => {
                           onClick={() => selectFolder(folder)}
                         />
 
-                        <p className="folder-name">
+                        <button
+                          type="button"
+                          className="folder-name"
+                          onClick={() => selectFolder(folder)}
+                          style={{
+                            background: 'transparent',
+                            border: 'none',
+                            padding: 0,
+                            fontFamily: 'inherit',
+                            color: 'inherit',
+                            textAlign: 'left',
+                            cursor: 'pointer'
+                          }}>
                           {folder.item_name}
-                        </p>
+                        </button>
                       </div>
 
                       <button
@@ -1029,11 +1041,22 @@ const FolderPage = () => {
                         />
 
                         {/* ← Folder name */}
-                        <span
+                        <button
+                          type="button"
                           onClick={() => selectFolder(folder)}
-                          style={{ flex: 1, fontSize: '0.95rem' }}>
+                          style={{
+                            flex: 1,
+                            fontSize: '0.95rem',
+                            fontFamily: 'inherit',
+                            color: 'inherit',
+                            textAlign: 'left',
+                            background: 'transparent',
+                            border: 'none',
+                            padding: 0,
+                            cursor: 'pointer'
+                          }}>
                           {folder.item_name}
-                        </span>
+                        </button>
 
                         {/* ← Delete button */}
                         <button
