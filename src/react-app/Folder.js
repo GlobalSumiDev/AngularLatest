@@ -33,6 +33,14 @@ const FolderPage = () => {
   const navigate = useNavigate();
   const [folderHistory, setFolderHistory] = useState([]);
   const [fileInputKey, setFileInputKey] = useState(0);
+  const [toast, setToast] = useState(null);
+  const showToast = (message, type = 'success') => setToast({ message, type });
+
+  useEffect(() => {
+    if (!toast) return;
+    const timer = setTimeout(() => setToast(null), 3000);
+    return () => clearTimeout(timer);
+  }, [toast]);
 
   useEffect(() => {
     const style = document.createElement('style');
@@ -352,7 +360,7 @@ const FolderPage = () => {
       const response = await fetch(`${config.BASE_URL}/folders/party/${selectedPartyId}`, { headers });
       if (!response.ok) throw new Error(`HTTP error! status: ${response.status}`);
       const data = await response.json();
-      console.log('all items:', data);
+     
 
 
       const filtered = Array.isArray(data)
@@ -362,7 +370,7 @@ const FolderPage = () => {
         )
         : [];
 
-      console.log('subfolders:', filtered);
+     
       setSubFolders(filtered);
 
     } catch (error) {
@@ -383,7 +391,7 @@ const FolderPage = () => {
       const response = await fetch(`${config.BASE_URL}/folders/party/${selectedPartyId}`, { headers });
       if (!response.ok) throw new Error(`HTTP error! status: ${response.status}`);
       const data = await response.json();
-      console.log('all folder items:', data);
+     
 
 
       const filtered = Array.isArray(data)
@@ -393,7 +401,7 @@ const FolderPage = () => {
         )
         : [];
 
-      console.log('files:', filtered);
+      
       setFiles(filtered);
 
     } catch (error) {
@@ -407,8 +415,8 @@ const FolderPage = () => {
   const createFolder = async (e) => {
     e.preventDefault();
     const trimmedName = folderName.trim();
-    if (!trimmedName) { alert('Please enter a folder name.'); return; }
-    if (!selectedPartyId) { alert('No party selected.'); return; }
+    if (!trimmedName) { showToast('Please enter a folder name.', 'warning'); return; }
+    if (!selectedPartyId) { showToast('No party selected.', 'warning'); return; }
 
     try {
       const token = localStorage.getItem('authToken');
@@ -418,15 +426,15 @@ const FolderPage = () => {
       const url = `${config.BASE_URL}/folders/create-folder?party_id=${selectedPartyId}&item_name=${encodeURIComponent(trimmedName)}`;
       const response = await fetch(url, { method: 'POST', headers });
       const responseText = await response.text();
-      console.log('create folder response:', responseText);
+      
 
       if (!response.ok) throw new Error(`Failed: ${responseText}`);
 
-      alert(`Folder '${trimmedName}' created successfully!`);
+      showToast(`Folder '${trimmedName}' created successfully!`);
       setFolderName('');
       loadPartyFolders(selectedPartyId);
     } catch (error) {
-      alert(`Failed to create folder: ${error.message}`);
+      showToast(`Failed to create folder: ${error.message}`, 'error');
     }
   };
 
@@ -434,7 +442,7 @@ const FolderPage = () => {
   const createSubFolder = async (e) => {
     e.preventDefault();
     const trimmedName = subFolderName.trim();
-    if (!trimmedName) { alert('Please enter a folder name.'); return; }
+    if (!trimmedName) { showToast('Please enter a folder name.', 'warning'); return; }
 
 
     try {
@@ -445,8 +453,7 @@ const FolderPage = () => {
       //  Same API as create folder + parent_id
       const url = `${config.BASE_URL}/folders/create-folder?party_id=${selectedPartyId}&item_name=${encodeURIComponent(trimmedName)}&parent_id=${selectedFolder.item_id}`;
 
-      console.log('creating subfolder url:', url);
-      console.log('parent folder:', selectedFolder);
+     
 
       const response = await fetch(url, {
         method: 'POST',
@@ -454,25 +461,25 @@ const FolderPage = () => {
       });
 
       const responseText = await response.text();
-      console.log('create subfolder response:', responseText);
+      
 
       if (!response.ok) throw new Error(`Failed: ${responseText}`);
 
-      alert(`Subfolder '${trimmedName}' created successfully!`);
+      showToast(`Subfolder '${trimmedName}' created successfully!`);
       setSubFolderName('');
       loadSubFolders(selectedFolder);
 
     } catch (error) {
       console.error('Error creating subfolder:', error);
-      alert(`Failed to create subfolder: ${error.message}`);
+      showToast(`Failed to create subfolder: ${error.message}`, 'error');
     }
   };
 
   // ── Upload file 
   const uploadFile = async () => {
-    if (!selectedFile) { alert('Please select a file first.'); return; }
-    if (!selectedPartyId) { alert('No party selected.'); return; }
-    if (!selectedFolder) { alert('No folder selected.'); return; }
+    if (!selectedFile) { showToast('Please select a file first.', 'warning'); return; }
+    if (!selectedPartyId) { showToast('No party selected.', 'warning'); return; }
+    if (!selectedFolder) { showToast('No folder selected.', 'warning'); return; }
 
     setUploading(true);
     try {
@@ -485,8 +492,7 @@ const FolderPage = () => {
 
       const url = `${config.BASE_URL}/folders/upload-file?party_id=${selectedPartyId}&parent_id=${selectedFolder.item_id}`;
 
-      console.log('uploading file:', selectedFile.name);
-      console.log('upload url:', url);
+   
 
       const response = await fetch(url, {
         method: 'POST',
@@ -498,16 +504,16 @@ const FolderPage = () => {
       });
 
       const responseText = await response.text();
-      console.log('upload response:', responseText);
+      
 
       if (!response.ok) throw new Error(`Failed: ${responseText}`);
 
-      alert(`File '${selectedFile.name}' uploaded successfully!`);
+      showToast(`File '${selectedFile.name}' uploaded successfully!`);
 
 
       setSelectedFile(null);
 
-      setFileInputKey(prev => prev + 1);  // ← forces file input to reset
+      setFileInputKey(prev => prev + 1);  
       loadFiles(selectedFolder);
 
 
@@ -516,7 +522,7 @@ const FolderPage = () => {
 
     } catch (error) {
       console.error('Upload error:', error);
-      alert(`Failed to upload: ${error.message}`);
+      showToast(`Failed to upload: ${error.message}`, 'error');
     } finally {
       setUploading(false);
     }
@@ -530,12 +536,12 @@ const FolderPage = () => {
         'Authorization': `Bearer ${token}`
       };
 
-      console.log('downloading file:', file.item_name);
+      
       const url = `${config.BASE_URL}/folders/download?item_id=${file.item_id}`;
-      console.log('download url:', url);
+      
 
       const response = await fetch(url, { headers });
-      console.log('download response status:', response.status);
+     
 
       if (!response.ok) throw new Error(`Failed: ${response.status}`);
 
@@ -555,7 +561,7 @@ const FolderPage = () => {
 
     } catch (error) {
       console.error('Download error:', error);
-      alert(`Failed to download: ${error.message}`);
+      showToast(`Failed to download: ${error.message}`, 'error');
     }
   };
 
@@ -607,7 +613,7 @@ const FolderPage = () => {
       }
 
     } catch (error) {
-      alert(`Failed to delete: ${error.message}`);
+      showToast(`Failed to delete: ${error.message}`, 'error');
     }
   };
 
@@ -622,15 +628,38 @@ const FolderPage = () => {
     setSubFolders([]);
     loadFiles(folder);
     loadSubFolders(folder);
-    console.log('selected folder:', folder);
+   
   };
 
   const isAdmin = currentUserRole.toLowerCase() === 'admin';
 
   return (
     <section className="folder-page-container">
-
-
+      {toast && (
+        <div
+          role={toast.type === 'error' ? 'alert' : 'status'}
+          aria-live={toast.type === 'error' ? 'assertive' : 'polite'}
+          style={{
+            position: 'fixed',
+            top: '120px',
+            right: '20px',
+            zIndex: 9999,
+            backgroundColor: toast.type === 'error'
+              ? '#dc3545'
+              : toast.type === 'warning'
+                ? '#ffc107'
+                : toast.type === 'info'
+                  ? '#0d6efd'
+                  : '#13c436',
+            color: toast.type === 'warning' ? '#212529' : 'white',
+            padding: '12px 18px',
+            borderRadius: '6px',
+            boxShadow: '0 2px 8px rgba(0, 0, 0, 0.2)'
+          }}
+        >
+          {toast.message}
+        </div>
+      )}
 
       <div className="folder-main-layout">
 
@@ -650,9 +679,9 @@ const FolderPage = () => {
         <div className="folder-content">
           <h3 className="folder-title">Folder Home</h3>
           {/* Back Button */}
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem'}}>
             <button type="button" onClick={handleBack}
-              style={{ color: 'white', borderRadius: '70px', width: '50px', height: '40px', backgroundColor: "#3dce41", border: 'none', cursor: 'pointer' }}>
+              style={{ color: 'white', borderRadius: '70px', width: '50px', height: '40px', backgroundColor: "#3dce41", border: 'none', cursor: 'pointer'}}>
               ←
             </button>
 
@@ -841,9 +870,21 @@ const FolderPage = () => {
                           onClick={() => selectFolder(folder)}
                         />
 
-                        <p className="folder-name">
+                        <button
+                          type="button"
+                          className="folder-name"
+                          onClick={() => selectFolder(folder)}
+                          style={{
+                            background: 'transparent',
+                            border: 'none',
+                            padding: 0,
+                            fontFamily: 'inherit',
+                            color: 'inherit',
+                            textAlign: 'left',
+                            cursor: 'pointer'
+                          }}>
                           {folder.item_name}
-                        </p>
+                        </button>
                       </div>
 
                       <button
@@ -1000,11 +1041,22 @@ const FolderPage = () => {
                         />
 
                         {/* ← Folder name */}
-                        <span
+                        <button
+                          type="button"
                           onClick={() => selectFolder(folder)}
-                          style={{ flex: 1, fontSize: '0.95rem' }}>
+                          style={{
+                            flex: 1,
+                            fontSize: '0.95rem',
+                            fontFamily: 'inherit',
+                            color: 'inherit',
+                            textAlign: 'left',
+                            background: 'transparent',
+                            border: 'none',
+                            padding: 0,
+                            cursor: 'pointer'
+                          }}>
                           {folder.item_name}
-                        </span>
+                        </button>
 
                         {/* ← Delete button */}
                         <button

@@ -24,6 +24,7 @@ const User = () => {
 
   const [showUpdateConfirm, setShowUpdateConfirm] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
+  const [userToDelete, setUserToDelete] = useState(null);
 
   const [loginUserId, setLoginUserId] = useState(null);
   const [isUpdatePasswordOpen, setIsUpdatePasswordOpen] = useState(false);
@@ -45,6 +46,7 @@ const User = () => {
   });
   const [updateUserFeedback, setUpdateUserFeedback] = useState('');
   const [isUpdatingUser, setIsUpdatingUser] = useState(false);
+  const [toast, setToast] = useState(null);
 
 
 
@@ -69,7 +71,20 @@ const User = () => {
     color: 'white', border: 'none', borderRadius: '0.25rem',
     fontSize: '1rem', fontWeight: '500', cursor: 'pointer'
   };
+  const actionButtonStyle = {
+    display: 'inline-flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    width: '30px',
+    height: '30px',
+    padding: 0,
+    background: 'none',
+    border: 'none',
+    cursor: 'pointer',
+    flexShrink: 0
+  };
 
+  const showToast = (message, type = 'success') => setToast({ message, type });
 
   const handleBack = () => { if (window.history.length > 1) navigate(-1); else navigate("/"); };
 
@@ -77,6 +92,12 @@ const User = () => {
   useEffect(() => {
     loadUsers();
   }, []);
+
+  useEffect(() => {
+    if (!toast) return;
+    const timer = setTimeout(() => setToast(null), 3000);
+    return () => clearTimeout(timer);
+  }, [toast]);
 
 
 
@@ -139,14 +160,14 @@ const User = () => {
         status: false,
       };
 
-      console.log('Creating user payload:', payload);
+   
 
       const response = await fetch(`${config.BASE_URL}/user/register`, {
         method: 'POST', headers, body: JSON.stringify(payload)
       });
 
       const responseText = await response.text();
-      console.log('response:', responseText);
+      
 
       if (!response.ok) throw new Error(`Failed to create user: ${responseText}`);
 
@@ -173,8 +194,6 @@ const User = () => {
 
   //  Handle user delete
   const handleDeleteUser = async (userId) => {
-    if (!window.confirm('Are you sure you want to delete this user?')) return;
-
     try {
       const token = localStorage.getItem('authToken');
       const headers = { 'Content-Type': 'application/json' };
@@ -189,10 +208,10 @@ const User = () => {
 
 
       setUsers(prev => prev.filter(user => user.id !== userId));
-      alert('User deleted successfully!');
+      showToast('User deleted successfully!');
     } catch (error) {
       console.error('Error deleting user:', error);
-      alert(`Failed to delete user: ${error.message}`);
+      showToast(`Failed to delete user: ${error.message}`, 'error');
     }
   };
   const handleResetPassword = async (e) => {
@@ -218,14 +237,14 @@ const User = () => {
         new_password: resetPassword,
       };
 
-      console.log('Reset password payload:', payload);
+      
 
       const response = await fetch(`${config.BASE_URL}/user/reset-password-by-admin`, {
         method: 'POST', headers, body: JSON.stringify(payload)
       });
 
       const responseText = await response.text();
-      console.log('Reset response:', responseText);
+      
 
       if (!response.ok) throw new Error(`Failed: ${responseText}`);
 
@@ -265,7 +284,7 @@ const User = () => {
         status: updateUserData.status,
       };
 
-      console.log('Update user payload:', payload);
+      
 
       const response = await fetch(
         `${config.BASE_URL}/user/update-user?user_id=${selectedUser.id}`,
@@ -273,7 +292,7 @@ const User = () => {
       );
 
       const responseText = await response.text();
-      console.log('Update user response:', responseText);
+      
 
       if (!response.ok) throw new Error(`Failed: ${responseText}`);
 
@@ -301,30 +320,29 @@ const User = () => {
   const handleActivateUser = async (userId, currentStatus) => {
     try {
       const token = localStorage.getItem('authToken');
-      console.log('token for toggle:', token);
+      
       const headers = {
         'Content-Type': 'application/json',
         'Authorization': `Bearer ${token}`
       };
       // if(token) headers['Authorization'] = 'Bearer ${token}';
-      console.log('headres:', headers);
-      console.log('userId:', userId)
+      
 
       const response = await fetch(
         `${config.BASE_URL}/user/users/${userId}/toggle-status`,
         { method: 'PUT', headers }
       );
       const responseText = await response.text();
-      console.log('toggle status response:', responseText);
+     
       if (!response.ok) throw new Error(`failed : ${responseText}`)
       setUsers(prev => prev.map(u =>
         u.id === userId ? { ...u, status: !currentStatus } : u
       ));
-      alert(`User ${!currentStatus ? 'activated' : 'deactivated'} successfully!`);
+      showToast(`User ${!currentStatus ? 'activated' : 'deactivated'} successfully!`);
 
     } catch (error) {
       console.error('error:', error);
-      alert('failed:${error.message}')
+      showToast(`Failed to update user status: ${error.message}`, 'error');
     }
   };
 
@@ -350,7 +368,7 @@ const User = () => {
         new_password: updatePasswordData.new_password,
       };
 
-      console.log('Update password payload:', payload);
+    
 
       const response = await fetch(`${config.BASE_URL}/user/change-password`, {
         method: 'POST', headers, body: JSON.stringify(payload)
@@ -376,6 +394,25 @@ const User = () => {
 
   return (
     <div style={{ width: '100%', padding: '2rem', backgroundColor: '#eee', borderRadius: '8px' }}>
+      {toast && (
+        <div
+          role={toast.type === 'error' ? 'alert' : 'status'}
+          aria-live={toast.type === 'error' ? 'assertive' : 'polite'}
+          style={{
+            position: 'fixed',
+            top: '120px',
+            right: '20px',
+            zIndex: 9999,
+            backgroundColor: toast.type === 'error' ? '#dc3545' : '#13c436',
+            color: 'white',
+            padding: '12px 18px',
+            borderRadius: '6px',
+            boxShadow: '0 2px 8px rgba(0, 0, 0, 0.2)'
+          }}
+        >
+          {toast.message}
+        </div>
+      )}
 
       {/* Header Buttons */}
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
@@ -589,79 +626,66 @@ const User = () => {
 
                         </td>
 
-                        <td style={{ padding: '0.75rem 1rem', textAlign: 'center' }}>
+                        <td style={{ padding: '0.75rem 1rem' }}>
+                          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-start', gap: '8px' }}>
+                            <button
+                              onClick={() => setUserToDelete(user)}
+                              title="Delete User"
+                              style={{ ...actionButtonStyle, color: '#218838' }}
+                            >
+                              <FaTrash color="#218838" size={18} />
+                            </button>
 
-                          <button
-                            onClick={() => handleDeleteUser(user.id)}
-                            title="Delete User"
-                            style={{
-                              background: 'none',
-                              border: 'none',
-                              cursor: 'pointer',
-                              fontSize: '1.2rem',
-                              color: '#218838'
-                            }}
-                          >
-                            <FaTrash color="#218838" size={18} />
-                          </button>
-
-                          <button
-                            onClick={() => {
-                              setSelectedUser(user);
-                              setIsResetModalOpen(true);
-                              setResetPassword('');
-                              setConfirmResetPassword('');
-                              setResetFeedback('');
-                            }}
-                            title="Reset Password"
-                            style={{
-                              background: 'none',
-                              border: 'none',
-                              cursor: 'pointer'
-                            }}
-                          >
-                            <MdLockReset color="#218838" size={20} />
-                          </button>
-
-                          <button
-                            onClick={() => {
-                              setSelectedUser(user);
-                              setUpdateUserData({
-                                username: user.username,
-                                email: user.email,
-                                role: user.role,
-                                status: user.status,
-                              });
-                              setIsUpdateUserOpen(true);
-                              setUpdateUserFeedback('');
-                            }}
-                            title="Update User"
-                            style={{ background: 'none', border: 'none', cursor: 'pointer' }}>
-                            ✏️
-                          </button>
-
-
-                          {user.id === loginUserId && (
                             <button
                               onClick={() => {
-                                setUpdatePasswordData({
-                                  email: user.email,
-                                  old_password: '',
-                                  new_password: '',
-                                  confirmNewPassword: '',
-                                });
-                                setIsUpdatePasswordOpen(true);
-                                setUpdatePasswordFeedback('');
+                                setSelectedUser(user);
+                                setIsResetModalOpen(true);
+                                setResetPassword('');
+                                setConfirmResetPassword('');
+                                setResetFeedback('');
                               }}
-                              title="Update Password"
-                              style={{
-                                background: 'none',
-                                border: 'none',
-                                cursor: 'pointer'
-                              }}>
-                              🔒
+                              title="Reset Password"
+                              style={actionButtonStyle}
+                            >
+                              <MdLockReset color="#218838" size={20} />
                             </button>
-                          )}
+
+                            <button
+                              onClick={() => {
+                                setSelectedUser(user);
+                                setUpdateUserData({
+                                  username: user.username,
+                                  email: user.email,
+                                  role: user.role,
+                                  status: user.status,
+                                });
+                                setIsUpdateUserOpen(true);
+                                setUpdateUserFeedback('');
+                              }}
+                              title="Update User"
+                              style={actionButtonStyle}>
+                              ✏️
+                            </button>
+
+
+                            {user.id === loginUserId && (
+                              <button
+                                onClick={() => {
+                                  setUpdatePasswordData({
+                                    email: user.email,
+                                    old_password: '',
+                                    new_password: '',
+                                    confirmNewPassword: '',
+                                  });
+                                  setIsUpdatePasswordOpen(true);
+                                  setUpdatePasswordFeedback('');
+                                }}
+                                title="Update Password"
+                                style={actionButtonStyle}>
+                                🔒
+                              </button>
+                            )}
+                          </div>
                         </td>
 
                       </tr>
@@ -969,6 +993,57 @@ const User = () => {
                   </div>
 
                 </form>
+              </div>
+            </div>
+          )}
+
+          {userToDelete && (
+            <div style={{
+              position: 'fixed',
+              inset: 0,
+              backgroundColor: 'rgba(0,0,0,0.5)',
+              zIndex: 1100,
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center'
+            }}>
+              <div
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="delete-user-title"
+                style={{
+                  backgroundColor: 'white',
+                  borderRadius: '0.75rem',
+                  padding: '2rem',
+                  width: '380px',
+                  maxWidth: '90%',
+                  boxShadow: '0 10px 40px rgba(0,0,0,0.3)',
+                  textAlign: 'center'
+                }}>
+                <h3 id="delete-user-title" style={{ fontSize: '1.2rem', marginBottom: '0.75rem', color: '#333' }}>
+                  Delete User
+                </h3>
+                <p style={{ color: '#6c757d', marginBottom: '1.5rem' }}>
+                  Are you sure you want to delete <strong>{userToDelete.username}</strong>?
+                </p>
+                <div style={{ display: 'flex', gap: '1rem' }}>
+                  <button
+                    type="button"
+                    onClick={() => setUserToDelete(null)}
+                    style={{ ...buttonStyle, flex: 1, backgroundColor: '#6c757d' }}>
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const userId = userToDelete.id;
+                      setUserToDelete(null);
+                      await handleDeleteUser(userId);
+                    }}
+                    style={{ ...buttonStyle, flex: 1, backgroundColor: '#dc3545' }}>
+                    Yes, Delete
+                  </button>
+                </div>
               </div>
             </div>
           )}
