@@ -55,7 +55,7 @@ ngOnDestroy(): void {
     
     }
 
-    this.http.post< any >('https://www.globalsumi.com/party-api/user/register', {
+    this.http.post< any >('/party-api/user/register', {
       username: this.registrationForm.value.firstName,
       email:this.registrationForm.value.email,
       password:this.registrationForm.value.password,
