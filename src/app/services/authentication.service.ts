@@ -96,6 +96,7 @@ export class AuthenticationService {
   private apiUrl = 'https://globalsumi.com/party-api/user/token';
   private tokenKey = 'authToken';
   private currentUserEmailKey = 'currentUserEmail';
+  
 
   private currentUserSubject: BehaviorSubject<any>;
   public currentUser: Observable<any>;
