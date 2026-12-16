@@ -1,9 +1,16 @@
 import React, { useEffect, useState } from 'react';
+import toastr from 'toastr';
 import Sidebar from './Sidebar';
 import { FiSearch } from 'react-icons/fi';
 import config from './config';
 import { getStoredUserEmail } from './timesheetStorage';
-import { getTimesheets, updateTimesheetStatus } from './timesheetApi';
+import {
+  downloadTimesheetAttachment,
+  getProjects,
+  getTimesheetAttachmentsById,
+  getTimesheets,
+  updateTimesheetStatus
+} from './timesheetApi';
 
 const formatWeekRange = (weekOf) => {
   const date = new Date(`${weekOf}T00:00:00`);
@@ -37,6 +44,11 @@ const TimesheetApprovals = () => {
   const [userRole, setUserRole] = useState('');
   const [reviewerEmail, setReviewerEmail] = useState('');
   const [employeeNames, setEmployeeNames] = useState({});
+  const [employeeDetailsByPartyId, setEmployeeDetailsByPartyId] = useState({});
+  const [projectsById, setProjectsById] = useState({});
+  const [attachmentsByTimesheetId, setAttachmentsByTimesheetId] = useState({});
+  const [attachmentErrorsByTimesheetId, setAttachmentErrorsByTimesheetId] = useState({});
+  const [downloadingAttachmentId, setDownloadingAttachmentId] = useState('');
   const [employeeSearch, setEmployeeSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
   const [weekFilter, setWeekFilter] = useState('all');
@@ -50,7 +62,26 @@ const TimesheetApprovals = () => {
     const fetchTimesheets = async () => {
       try {
         const records = await getTimesheets();
-        if (isMounted) setTimesheets(records);
+        const attachmentResults = await Promise.all(records.map(async (timesheet) => {
+          const key = String(timesheet.id);
+          try {
+            return [key, await getTimesheetAttachmentsById(timesheet.id), ''];
+          } catch (error) {
+            console.error(`Error loading attachments for timesheet ${key}:`, error);
+            return [key, [], error.message || 'Unable to load attachments for this timesheet.'];
+          }
+        }));
+        if (isMounted) {
+          setTimesheets(records);
+          setAttachmentsByTimesheetId(Object.fromEntries(
+            attachmentResults.map(([key, files]) => [key, files])
+          ));
+          setAttachmentErrorsByTimesheetId(Object.fromEntries(
+            attachmentResults
+              .filter(([, , error]) => error)
+              .map(([key, , error]) => [key, error])
+          ));
+        }
       } catch (error) {
         console.error('Error loading timesheets:', error);
         if (isMounted) setFeedback(error.message || 'Unable to load timesheets.');
@@ -73,10 +104,47 @@ const TimesheetApprovals = () => {
 
         if (user.role?.toLowerCase() === 'admin') {
           try {
-            const usersResponse = await fetch(`${config.BASE_URL}/user/getusers`, { headers });
+            const [usersResponse, partiesResponse, projects] = await Promise.all([
+              fetch(`${config.BASE_URL}/user/getusers`, { headers }),
+              fetch(`${config.BASE_URL}/party/get-all-parties`, { headers }),
+              getProjects()
+            ]);
             if (!usersResponse.ok) throw new Error(`HTTP error! status: ${usersResponse.status}`);
+            if (!partiesResponse.ok) throw new Error(`HTTP error! status: ${partiesResponse.status}`);
             const users = await usersResponse.json();
             if (!Array.isArray(users)) throw new Error('Employee directory response must be an array.');
+            const partyResponse = await partiesResponse.json();
+            const parties = Array.isArray(partyResponse)
+              ? partyResponse
+              : partyResponse.data || partyResponse.parties;
+            if (!Array.isArray(parties)) throw new Error('Employee directory response must be an array.');
+
+            const usersById = new Map(users
+              .map((employee) => [
+                String(employee.id ?? employee.user_id ?? employee.userId ?? ''),
+                employee
+              ])
+              .filter(([id]) => id));
+            const employeeDetails = {};
+            parties.forEach((party) => {
+              if (String(party.party_type || '').toLowerCase() !== 'employee') return;
+              const partyId = party.party_id ?? party.partyId ?? party.id;
+              if (partyId === undefined || partyId === null) return;
+
+              const assignedUserId = party.assigned_to ?? party.assigned_user_id;
+              const employee = usersById.get(String(assignedUserId ?? ''));
+              const email = employee?.email || party.email || party.employee_email || '';
+              const partyName = [
+                party.first_name,
+                party.middle_name,
+                party.last_name
+              ].filter(Boolean).join(' ');
+              employeeDetails[String(partyId)] = {
+                email,
+                name: partyName || employee?.username || employee?.name || email
+              };
+            });
+
             if (isMounted) {
               setEmployeeNames(users.reduce((names, employee) => {
                 if (employee.email) {
@@ -85,11 +153,13 @@ const TimesheetApprovals = () => {
                 }
                 return names;
               }, {}));
+              setEmployeeDetailsByPartyId(employeeDetails);
+              setProjectsById(Object.fromEntries(projects.map((project) => [project.id, project.name])));
             }
           } catch (error) {
-            console.error('Error loading employee names:', error);
+            console.error('Error loading employee and project details:', error);
             if (isMounted) {
-              setFeedback('Employee names could not be loaded. You can still search by email.');
+              setFeedback('Employee and project details could not be loaded.');
             }
           }
         }
@@ -108,6 +178,7 @@ const TimesheetApprovals = () => {
   }, []);
 
   const handleReview = async (timesheetId, status) => {
+    setFeedback('');
     if (userRole.toLowerCase() !== 'admin') {
       setFeedback('Only an admin can review timesheets.');
       return;
@@ -137,19 +208,47 @@ const TimesheetApprovals = () => {
         delete nextNotes[timesheetId];
         return nextNotes;
       });
-      setFeedback(`Timesheet ${status}.`);
+      toastr.success(
+      status === 'approved'
+        ? 'Timesheet approved successfully.'
+        : 'Timesheet rejected successfully.',
+      '',
+      { positionClass: 'toast-bottom-right' }
+      );
     } catch (error) {
       console.error('Error updating timesheet status:', error);
       setFeedback(error.message || 'Unable to update the timesheet. Please try again.');
     }
   };
 
+  const handleAttachmentDownload = async (file, timesheet) => {
+    const fileId = String(file.item_id);
+    setDownloadingAttachmentId(fileId);
+    try {
+      await downloadTimesheetAttachment(file, timesheet.partyId);
+    } catch (error) {
+      console.error('Error downloading timesheet attachment:', error);
+      setFeedback(error.message || 'Unable to download the attachment.');
+    } finally {
+      setDownloadingAttachmentId('');
+    }
+  };
+
   const isAdmin = userRole.toLowerCase() === 'admin';
   const normalizedSearch = employeeSearch.trim().toLowerCase();
+  const resolvedTimesheets = timesheets.map((timesheet) => {
+    const employee = employeeDetailsByPartyId[String(timesheet.partyId)] || {};
+    return {
+      ...timesheet,
+      employeeEmail: timesheet.employeeEmail || employee.email || '',
+      employeeName: timesheet.employeeName || employee.name || '',
+      project: timesheet.project || projectsById[String(timesheet.projectId)] || ''
+    };
+  });
   const availableWeeks = Array.from(new Set(
-    timesheets.map((timesheet) => getWeekStartDate(timesheet.weekOf)).filter(Boolean)
+    resolvedTimesheets.map((timesheet) => getWeekStartDate(timesheet.weekOf)).filter(Boolean)
   )).sort((left, right) => right.localeCompare(left));
-  const matchingTimesheets = timesheets.filter((timesheet) => {
+  const matchingTimesheets = resolvedTimesheets.filter((timesheet) => {
     const email = (timesheet.employeeEmail || '').toLowerCase();
     const name = (
       timesheet.employeeName ||
@@ -257,6 +356,42 @@ const TimesheetApprovals = () => {
         }
         .timesheet-entry-section {
           padding: 0 18px 18px;
+        }
+        .timesheet-review-attachments {
+          padding: 0 18px 18px;
+        }
+        .timesheet-review-attachments h5 {
+          margin: 0 0 10px;
+          color: #344054;
+          font-size: 13px;
+        }
+        .timesheet-review-attachment-list {
+          display: grid;
+          gap: 8px;
+        }
+        .timesheet-review-attachment {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 12px;
+          padding: 10px 12px;
+          border: 1px solid #e4e8f0;
+          border-radius: 7px;
+          background: #fbfcfe;
+          font-size: 13px;
+        }
+        .timesheet-review-attachment button {
+          padding: 7px 10px;
+          border: 0;
+          border-radius: 6px;
+          background: #2459d3;
+          color: #fff;
+          font: inherit;
+          cursor: pointer;
+        }
+        .timesheet-review-attachment button:disabled {
+          background: #98a2b3;
+          cursor: not-allowed;
         }
         .timesheet-entry-section h5 {
           margin: 0 0 10px;
@@ -514,6 +649,31 @@ const TimesheetApprovals = () => {
                             </div>
                           )}
                         </div>
+                        <section className="timesheet-review-attachments">
+                          <h5>Attachments</h5>
+                          {attachmentErrorsByTimesheetId[String(timesheet.id)] ? (
+                            <p role="status">
+                              {attachmentErrorsByTimesheetId[String(timesheet.id)]}
+                            </p>
+                          ) : (attachmentsByTimesheetId[String(timesheet.id)] || []).length > 0 ? (
+                            <div className="timesheet-review-attachment-list">
+                              {(attachmentsByTimesheetId[String(timesheet.id)] || []).map((file) => (
+                                <div className="timesheet-review-attachment" key={file.item_id}>
+                                  <span>{file.item_name}</span>
+                                  <button
+                                    type="button"
+                                    disabled={downloadingAttachmentId === String(file.item_id)}
+                                    onClick={() => handleAttachmentDownload(file, timesheet)}
+                                  >
+                                    {downloadingAttachmentId === String(file.item_id) ? 'Downloading…' : 'Download'}
+                                  </button>
+                                </div>
+                              ))}
+                            </div>
+                          ) : (
+                            <p>No files attached to this timesheet.</p>
+                          )}
+                        </section>
                         <section className="timesheet-entry-section">
                           <h5>Date and time entries</h5>
                           <div className="timesheet-entry-grid">

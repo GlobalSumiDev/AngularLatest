@@ -275,16 +275,202 @@ export const getProjects = async () => {
   });
 };
 
-const createLeaveEntryId = () => {
-  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
-    return crypto.randomUUID();
+const requestFolderApi = async (path, options = {}) => {
+  const headers = { Accept: 'application/json' };
+  const token = localStorage.getItem('authToken');
+  if (token) headers.Authorization = `Bearer ${token}`;
+
+  const response = await fetch(`${BASE_URL}${path}`, {
+    ...options,
+    headers: { ...headers, ...options.headers }
+  });
+  const responseText = await response.text();
+  if (!response.ok) {
+    throw new Error(
+      `Folders API request failed (${response.status})${responseText ? `: ${responseText}` : '.'}`
+    );
   }
-  throw new Error('Cannot create a leave entry because secure ID generation is unavailable.');
+  if (!responseText) return null;
+  try {
+    return JSON.parse(responseText);
+  } catch {
+    return responseText;
+  }
 };
 
-const buildLeaveEntryPayload = (entry, timesheetId) => ({
-  leave_entry_id: createLeaveEntryId(),
-  timesheet_id: timesheetId,
+const getPartyFolders = async (partyId) => {
+  const response = await requestFolderApi(`/folders/party/${encodeURIComponent(partyId)}`);
+  const folders = Array.isArray(response)
+    ? response
+    : response?.data || response?.items;
+  if (!Array.isArray(folders)) {
+    throw new Error('Folders API returned an unexpected list response.');
+  }
+  return folders;
+};
+
+const isFolderItem = (item) =>
+  !item.file_path && (item.file_size === null || item.file_size === undefined);
+
+const findFolder = (items, name, parentId) =>
+  items.find((item) =>
+    item.item_name === name &&
+    isFolderItem(item) &&
+    (parentId === null
+      ? item.parent_id === null || item.parent_id === undefined
+      : String(item.parent_id) === String(parentId))
+  );
+
+const createFolder = async (partyId, name, parentId) => {
+  const query = new URLSearchParams({
+    party_id: String(partyId),
+    item_name: name
+  });
+  if (parentId !== null) query.set('parent_id', String(parentId));
+  await requestFolderApi(`/folders/create-folder?${query.toString()}`, { method: 'POST' });
+};
+
+const ensureTimesheetWeekFolder = async (partyId, weekStart) => {
+  let items = await getPartyFolders(partyId);
+  let timesheetsFolder = findFolder(items, 'Timesheets', null);
+  if (!timesheetsFolder) {
+    await createFolder(partyId, 'Timesheets', null);
+    items = await getPartyFolders(partyId);
+    timesheetsFolder = findFolder(items, 'Timesheets', null);
+  }
+  if (!timesheetsFolder?.item_id) {
+    throw new Error('Unable to find or create the employee timesheets folder.');
+  }
+
+  let weekFolder = findFolder(items, weekStart, timesheetsFolder.item_id);
+  if (!weekFolder) {
+    await createFolder(partyId, weekStart, timesheetsFolder.item_id);
+    items = await getPartyFolders(partyId);
+    weekFolder = findFolder(items, weekStart, timesheetsFolder.item_id);
+  }
+  if (!weekFolder?.item_id) {
+    throw new Error(`Unable to find or create the timesheet folder for ${weekStart}.`);
+  }
+  return weekFolder;
+};
+
+export const getTimesheetAttachments = async (partyId, weekStart) => {
+  if (!partyId || !weekStart) {
+    throw new Error('An employee and week are required to load timesheet attachments.');
+  }
+  const items = await getPartyFolders(partyId);
+  const timesheetsFolder = findFolder(items, 'Timesheets', null);
+  if (!timesheetsFolder?.item_id) return [];
+  const weekFolder = findFolder(items, weekStart, timesheetsFolder.item_id);
+  if (!weekFolder?.item_id) return [];
+  return items.filter(
+    (item) => String(item.parent_id) === String(weekFolder.item_id) && item.file_path
+  );
+};
+
+const normalizeTimesheetAttachment = (record) => {
+  const attachmentId = getValue(record, 'attachment_id', 'item_id');
+  const fileName = getValue(record, 'file_name', 'item_name');
+  const filePath = getValue(record, 'file_path');
+  if (!attachmentId || !fileName || !filePath) {
+    throw new Error('A timesheet attachment is missing its ID, file name, or file path.');
+  }
+  return {
+    ...record,
+    item_id: String(attachmentId),
+    item_name: fileName,
+    file_path: filePath
+  };
+};
+
+export const getTimesheetAttachmentsById = async (timesheetId) => {
+  if (timesheetId === undefined || timesheetId === null || timesheetId === '') {
+    throw new Error('A timesheet ID is required to load its attachments.');
+  }
+  const response = await request(`/${encodeURIComponent(timesheetId)}/attachments`);
+  const records = getRows(response, ['attachments', 'items']);
+  return records.map(normalizeTimesheetAttachment);
+};
+
+export const saveTimesheetAttachment = async (timesheetId, attachment) => {
+  if (timesheetId === undefined || timesheetId === null || timesheetId === '') {
+    throw new Error('A timesheet ID is required to save an attachment.');
+  }
+  const normalizedAttachment = normalizeTimesheetAttachment(attachment);
+  return request(`/${encodeURIComponent(timesheetId)}/attachments`, {
+    method: 'POST',
+    body: JSON.stringify({
+      attachment_id: normalizedAttachment.item_id,
+      file_name: normalizedAttachment.item_name,
+      file_path: normalizedAttachment.file_path
+    })
+  });
+};
+
+export const uploadTimesheetAttachment = async (partyId, weekStart, file) => {
+  if (!file) throw new Error('Select a file before uploading.');
+  const weekFolder = await ensureTimesheetWeekFolder(partyId, weekStart);
+  const existingAttachments = await getTimesheetAttachments(partyId, weekStart);
+  const existingAttachmentIds = new Set(
+    existingAttachments.map((item) => String(item.item_id))
+  );
+  const formData = new FormData();
+  formData.append('file', file);
+  await requestFolderApi(
+    `/folders/upload-file?party_id=${encodeURIComponent(partyId)}&parent_id=${encodeURIComponent(weekFolder.item_id)}`,
+    { method: 'POST', body: formData }
+  );
+  const attachments = await getTimesheetAttachments(partyId, weekStart);
+  const newlyUploadedAttachments = attachments.filter(
+    (item) => !existingAttachmentIds.has(String(item.item_id))
+  );
+  const matchingUploads = newlyUploadedAttachments.filter(
+    (item) => item.item_name === file.name
+  );
+  const uploadedAttachment = matchingUploads.length === 1
+    ? matchingUploads[0]
+    : newlyUploadedAttachments.length === 1
+      ? newlyUploadedAttachments[0]
+      : null;
+  if (!uploadedAttachment) {
+    throw new Error('The uploaded file could not be identified in the employee folder.');
+  }
+  return uploadedAttachment;
+};
+
+export const downloadTimesheetAttachment = async (file, partyId) => {
+  if (!file?.file_path) throw new Error('The selected attachment is missing its file path.');
+  if (!partyId) throw new Error('The employee ID is required to locate the attachment.');
+  const folderItems = await getPartyFolders(partyId);
+  const matchingFiles = folderItems.filter((item) => item.file_path === file.file_path);
+  if (matchingFiles.length !== 1 || !matchingFiles[0].item_id) {
+    throw new Error('The saved attachment could not be matched to a file in the employee folder.');
+  }
+
+  const folderItem = matchingFiles[0];
+  const token = localStorage.getItem('authToken');
+  const headers = {};
+  if (token) headers.Authorization = `Bearer ${token}`;
+  const response = await fetch(
+    `${BASE_URL}/folders/download?item_id=${encodeURIComponent(folderItem.item_id)}`,
+    { headers }
+  );
+  if (!response.ok) {
+    throw new Error(`File download failed (${response.status}).`);
+  }
+
+  const blob = await response.blob();
+  const downloadUrl = window.URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = downloadUrl;
+  link.download = file.item_name || folderItem.item_name || 'timesheet-attachment';
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  window.setTimeout(() => window.URL.revokeObjectURL(downloadUrl), 1000);
+};
+
+const buildLeaveEntryPayload = (entry) => ({
   type: entry.type,
   leave_type: entry.type === 'leave' ? entry.leaveTypeId || entry.leaveType || null : null,
   non_billable_reason: entry.type === 'non-billable'
@@ -294,6 +480,36 @@ const buildLeaveEntryPayload = (entry, timesheetId) => ({
   hours: Number(entry.hours),
   created_date: new Date().toISOString()
 });
+
+const replaceTimesheetLeaveEntries = async (timesheetId, entries) => {
+  const response = await request(`/${encodeURIComponent(timesheetId)}/leave-entries`);
+  const existingEntries = getRows(response, ['leave_entries', 'entries', 'items']);
+
+  for (const entry of existingEntries) {
+    const leaveEntryId = getValue(entry, 'leave_entry_id', 'leaveEntryId', 'id');
+    if (leaveEntryId === undefined || leaveEntryId === null || leaveEntryId === '') {
+      throw new Error('A saved leave entry is missing its ID and cannot be replaced.');
+    }
+    await request(
+      `/${encodeURIComponent(timesheetId)}/leave-entries/${encodeURIComponent(leaveEntryId)}`,
+      { method: 'DELETE' }
+    );
+  }
+
+  const leaveEntries = getLeaveEntries(entries);
+  for (let index = 0; index < leaveEntries.length; index += 1) {
+    try {
+      await request(`/${encodeURIComponent(timesheetId)}/leave-entries`, {
+        method: 'POST',
+        body: JSON.stringify(buildLeaveEntryPayload(leaveEntries[index]))
+      });
+    } catch (error) {
+      throw new Error(
+        `Existing leave entries were deleted, but replacement entry ${index + 1} of ${leaveEntries.length} could not be saved: ${error.message}`
+      );
+    }
+  }
+};
 
 const getBillableEntries = (entries) =>
   entries.filter((entry) => entry.type === 'billable');
@@ -357,7 +573,7 @@ export const createTimesheet = async (timesheet) => {
       try {
         await request(`/${encodeURIComponent(timesheetId)}/leave-entries`, {
           method: 'POST',
-          body: JSON.stringify(buildLeaveEntryPayload(leaveEntries[index], timesheetId))
+          body: JSON.stringify(buildLeaveEntryPayload(leaveEntries[index]))
         });
       } catch (error) {
         throw new Error(
@@ -382,6 +598,30 @@ export const createTimesheet = async (timesheet) => {
   );
 };
 
+const updateTimesheetRecord = async (timesheet) => {
+  const response = await request(`/${encodeURIComponent(timesheet.id)}`, {
+    method: 'PUT',
+    body: JSON.stringify(buildTimesheetPayload(timesheet))
+  });
+  const updatedRecord = unwrapObject(response);
+  return normalizeTimesheet(
+    { ...timesheet, ...updatedRecord, timesheet_id: timesheet.id },
+    timesheet.entries
+  );
+};
+
+export const updateTimesheet = async (timesheet) => {
+  const updatedTimesheet = await updateTimesheetRecord(timesheet);
+  try {
+    await replaceTimesheetLeaveEntries(timesheet.id, timesheet.entries);
+  } catch (error) {
+    throw new Error(
+      `Timesheet ${timesheet.id} was updated, but its leave entries could not be replaced: ${error.message}`
+    );
+  }
+  return updatedTimesheet;
+};
+
 export const updateTimesheetStatus = async (timesheet, status, reviewedBy, reviewNote) => {
   const update = {
     ...timesheet,
@@ -390,13 +630,5 @@ export const updateTimesheetStatus = async (timesheet, status, reviewedBy, revie
     reviewedAt: new Date().toISOString(),
     reviewNote
   };
-  const response = await request(`/${encodeURIComponent(timesheet.id)}`, {
-    method: 'PUT',
-    body: JSON.stringify(buildTimesheetPayload(update))
-  });
-  const updatedRecord = unwrapObject(response);
-  return normalizeTimesheet(
-    { ...update, ...updatedRecord, timesheet_id: timesheet.id },
-    timesheet.entries
-  );
+  return updateTimesheetRecord(update);
 };

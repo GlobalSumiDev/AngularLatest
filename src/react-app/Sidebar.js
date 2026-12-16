@@ -102,12 +102,13 @@ const Sidebar = ({ onShowEmployees, onShowFolders, activePage }) => {
           onClick={() => window.location.href = '/folderPage'}>
           <span className="menu-icon">📁</span><span>Folders</span>
         </li>
-
+       {!isAdmin && (
         <li
           className={activePage === 'timesheet' ? 'active' : ''}
           onClick={() => window.location.href = '/timesheetPage'}>
           <span className="menu-icon">🕒</span><span>Timesheet</span>
         </li>
+         )}
 
         {isAdmin && (
           <li

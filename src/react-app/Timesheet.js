@@ -3,7 +3,15 @@ import toastr from 'toastr';
 import Sidebar from './Sidebar';
 import config from './config';
 import { getStoredUserEmail } from './timesheetStorage';
-import { createTimesheet, getPartyId, getProjects, getTimesheets } from './timesheetApi';
+import {
+  createTimesheet,
+  getPartyId,
+  getProjects,
+  getTimesheets,
+  saveTimesheetAttachment,
+  updateTimesheet,
+  uploadTimesheetAttachment
+} from './timesheetApi';
 
 const API_URL = config.BASE_URL.replace(/\/+$/, '');
 
@@ -167,6 +175,10 @@ const Timesheet = () => {
     setFeedback('');
   }, [weekStart, selectedWeekTimesheet, projects]);
 
+  useEffect(() => {
+    setAttachment(null);
+  }, [weekStart]);
+
   const billableHours = entries.reduce(
     (total, entry) => total + (entry.type === 'billable' ? Number(entry.hours) || 0 : 0),
     0
@@ -225,6 +237,11 @@ const Timesheet = () => {
       setFeedback(`A timesheet for the week of ${weekStart} has already been approved.`);
       return;
     }
+    const pendingTimesheet = employeeTimesheets
+      .filter((timesheet) =>
+        timesheet.status === 'pending' && getWeekStartDate(timesheet.weekOf) === weekStart
+      )
+      .sort((left, right) => new Date(right.submittedAt) - new Date(left.submittedAt))[0];
 
     if (workHours > 0 && !projectId) {
       setFeedback('Please enter a client / project name.');
@@ -240,6 +257,8 @@ const Timesheet = () => {
     }
 
     setIsSubmitting(true);
+    let savedTimesheet;
+    let uploadedAttachment;
     try {
       const submission = {
         weekOf: weekStart,
@@ -256,17 +275,47 @@ const Timesheet = () => {
         submittedAt: new Date().toISOString(),
         status: 'pending'
       };
-      const savedTimesheet = await createTimesheet(submission);
-      setMyTimesheets((currentTimesheets) => [...currentTimesheets, savedTimesheet]);
+      savedTimesheet = pendingTimesheet
+        ? await updateTimesheet({ ...pendingTimesheet, ...submission, id: pendingTimesheet.id })
+        : await createTimesheet(submission);
+      setMyTimesheets((currentTimesheets) => {
+        const alreadyListed = currentTimesheets.some(
+          (timesheet) => String(timesheet.id) === String(savedTimesheet.id)
+        );
+        return alreadyListed
+          ? currentTimesheets.map((timesheet) =>
+            String(timesheet.id) === String(savedTimesheet.id) ? savedTimesheet : timesheet
+          )
+          : [...currentTimesheets, savedTimesheet];
+      });
+
+      if (attachment) {
+        uploadedAttachment = await uploadTimesheetAttachment(partyId, weekStart, attachment);
+        await saveTimesheetAttachment(savedTimesheet.id, uploadedAttachment);
+        setAttachment(null);
+      }
+
       setFeedback('');
       toastr.success(
-        'Timesheet submitted successfully and is pending admin review.',
+        pendingTimesheet
+          ? 'Timesheet updated successfully and remains pending admin review.'
+          : 'Timesheet submitted successfully and is pending admin review.',
         '',
         { positionClass: 'toast-bottom-right' }
       );
     } catch (error) {
       console.error('Error submitting timesheet:', error);
-      setFeedback(error.message || 'Unable to submit the timesheet. Please try again.');
+      if (savedTimesheet && uploadedAttachment) {
+        setFeedback(
+          `Timesheet ${pendingTimesheet ? 'updated' : 'submitted'}, but its attachment was uploaded and could not be linked: ${error.message}`
+        );
+      } else if (savedTimesheet) {
+        setFeedback(
+          `Timesheet ${pendingTimesheet ? 'updated' : 'submitted'}, but its attachment could not be uploaded: ${error.message}`
+        );
+      } else {
+        setFeedback(error.message || 'Unable to submit the timesheet. Please try again.');
+      }
     } finally {
       setIsSubmitting(false);
     }
@@ -556,14 +605,11 @@ const Timesheet = () => {
                 <input
                   id="timesheet-attachment"
                   type="file"
+                  key={weekStart}
                   disabled={isWeekApproved}
                   onChange={(event) => setAttachment(event.target.files?.[0] || null)}
                 />
-                {/* <small>
-                  {attachment
-                    ? `${attachment.name} selected. File upload will be connected later.`
-                    : 'Choose one file. File upload will be connected later.'}
-                </small> */}
+                {attachment && <small>{attachment.name} will be uploaded with this timesheet.</small>}
               </div>
             </section>
 
