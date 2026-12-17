@@ -263,7 +263,7 @@ export const getPartyId = async (userId) => {
 };
 
 export const getProjects = async () => {
-  const response = await request('/projects', {}, BASE_URL, 'Projects');
+  const response = await request('/projects/', {}, BASE_URL, 'Projects');
   const records = getRows(response, ['projects', 'items']);
   return records.map((record) => {
     const id = getValue(record, 'project_id', 'projectId', 'id');
@@ -515,9 +515,7 @@ const getBillableEntries = (entries) =>
   entries.filter((entry) => entry.type === 'billable');
 
 const getLeaveEntries = (entries) =>
-  entries.filter((entry) =>
-    entry.type !== 'billable' && (Number(entry.hours) || 0) > 0
-  );
+  entries.filter((entry) => entry.type !== 'billable');
 
 const buildTimesheetPayload = (timesheet) => {
   const billableEntries = getBillableEntries(timesheet.entries);

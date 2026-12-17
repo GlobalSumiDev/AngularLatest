@@ -104,10 +104,9 @@ const TimesheetApprovals = () => {
 
         if (user.role?.toLowerCase() === 'admin') {
           try {
-            const [usersResponse, partiesResponse, projects] = await Promise.all([
+            const [usersResponse, partiesResponse] = await Promise.all([
               fetch(`${config.BASE_URL}/user/getusers`, { headers }),
-              fetch(`${config.BASE_URL}/party/get-all-parties`, { headers }),
-              getProjects()
+              fetch(`${config.BASE_URL}/party/get-all-parties`, { headers })
             ]);
             if (!usersResponse.ok) throw new Error(`HTTP error! status: ${usersResponse.status}`);
             if (!partiesResponse.ok) throw new Error(`HTTP error! status: ${partiesResponse.status}`);
@@ -154,12 +153,23 @@ const TimesheetApprovals = () => {
                 return names;
               }, {}));
               setEmployeeDetailsByPartyId(employeeDetails);
+            }
+          } catch (error) {
+            console.error('Error loading employee details:', error);
+            if (isMounted) {
+              setFeedback('Employee details could not be loaded.');
+            }
+          }
+
+          try {
+            const projects = await getProjects();
+            if (isMounted) {
               setProjectsById(Object.fromEntries(projects.map((project) => [project.id, project.name])));
             }
           } catch (error) {
-            console.error('Error loading employee and project details:', error);
+            console.error('Error loading projects:', error);
             if (isMounted) {
-              setFeedback('Employee and project details could not be loaded.');
+              setFeedback('Project details could not be loaded.');
             }
           }
         }
@@ -420,6 +430,7 @@ const TimesheetApprovals = () => {
         .timesheet-entry-day strong {
           color: #172033;
           font-size: 12px;
+          font-weight: 700;
         }
         .timesheet-entry-type {
           color: #475467;
@@ -606,7 +617,7 @@ const TimesheetApprovals = () => {
                 </select>
               </div>
               <section className="timesheet-approvals-card">
-                <h3>Employee timesheets ({matchingTimesheets.length}) · Pending review ({pendingCount})</h3>
+                <h4>Employee timesheets ({matchingTimesheets.length}) · Pending review ({pendingCount})</h4>
                 {matchingTimesheets.length === 0 ? (
                   <p>
                     {normalizedSearch || statusFilter !== 'all' || weekFilter !== 'all'
@@ -680,7 +691,7 @@ const TimesheetApprovals = () => {
                             {timesheet.entries.map((entry, index) => (
                               <div className="timesheet-entry-day" key={`${timesheet.id}-${index}`}>
                                 <strong>{formatEntryDate(entry.date, index)}</strong>
-                                <span>{Number(entry.hours || 0).toFixed(2)} hours</span>
+                                <strong>{Number(entry.hours || 0).toFixed(2)} hours</strong>
                                 <span className="timesheet-entry-type">{entry.type}</span>
                                 {entry.leaveType && <span>{entry.leaveType}</span>}
                                 {entry.type === 'non-billable' && entry.nonBillableReason && (

@@ -243,6 +243,16 @@ const Timesheet = () => {
       )
       .sort((left, right) => new Date(right.submittedAt) - new Date(left.submittedAt))[0];
 
+    const hasInvalidBillableHours = entries.some((entry, index) =>
+      entry.type === 'billable' &&
+      weekDays[index].getDay() !== 0 &&
+      weekDays[index].getDay() !== 6 &&
+      (!Number.isFinite(Number(entry.hours)) || Number(entry.hours) <= 0)
+    );
+    if (hasInvalidBillableHours) {
+      setFeedback('Billable hours must be greater than 0 on weekdays. Change the entry type for days without billable work.');
+      return;
+    }
     if (workHours > 0 && !projectId) {
       setFeedback('Please enter a client / project name.');
       return;
@@ -678,20 +688,31 @@ const Timesheet = () => {
                       <input
                         id={`timesheet-hours-${index}`}
                         type="number"
-                        min={entries[index].type === 'leave' ? '0.25' : '0'}
-                        max="8"
-                        step="0.25"
+                        min={
+                          entries[index].type === 'billable' &&
+                          date.getDay() !== 0 &&
+                          date.getDay() !== 6
+                            ? '1'
+                            : '0'
+                        }
+                        max="12"
+                        step="1"
                         inputMode="decimal"
                         value={entries[index].hours}
-                        required={entries[index].type === 'leave'}
+                        required={
+                          (entries[index].type === 'billable' &&
+                            date.getDay() !== 0 &&
+                            date.getDay() !== 6) //||
+                          //entries[index].type === 'leave'
+                        }
                         disabled={isWeekApproved}
                         onChange={(event) => {
                           const nextHours = event.target.value;
                           const currentHours = Number(entries[index].hours) || 0;
                           const hoursForOtherDays = totalHours - currentHours;
                           const nextTotal = hoursForOtherDays + (Number(nextHours) || 0);
-                          if (Number(nextHours) > 8) {
-                            setFeedback('Daily hours cannot exceed 8.');
+                          if (Number(nextHours) > 12) {
+                            setFeedback('Daily hours cannot exceed 12.');
                             return;
                           }
                           // if (nextTotal > 40) {
