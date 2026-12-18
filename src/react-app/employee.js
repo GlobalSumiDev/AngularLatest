@@ -3231,7 +3231,7 @@ const Employee = () => {
                       </div>
 
                       <form onSubmit={async (e) => { const success = await handleDepImmigrationSubmit(e); if (success) setShowAddDepImmigration(false); }} style={{ maxWidth: '800px' }}>
-                        <div style={{ marginBottom: '1rem' }}><label style={labelStyle}>Dependent ID</label><input type="text" value={dependentPartyId || ''} style={{ ...inputStyle, backgroundColor: '#e9ecef', cursor: 'not-allowed' }} readOnly disabled /></div>
+                        {/* <div style={{ marginBottom: '1rem' }}><label style={labelStyle}>Dependent ID</label><input type="text" value={dependentPartyId || ''} style={{ ...inputStyle, backgroundColor: '#e9ecef', cursor: 'not-allowed' }} readOnly disabled /></div> */}
                         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem', marginBottom: '1rem' }}>
                           <div><label style={labelStyle}>Current Status <span style={{ color: 'red' }}>*</span></label><input type="text" name="current_status" value={depImmigrationFormData.current_status} onChange={handleDepImmigrationInputChange} style={inputStyle} required /></div>
                           <div><label style={labelStyle}>Status Requested</label><input type="text" name="status_requested" value={depImmigrationFormData.status_requested} onChange={handleDepImmigrationInputChange} style={inputStyle} /></div>

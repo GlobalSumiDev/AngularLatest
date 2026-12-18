@@ -302,7 +302,14 @@ const getPartyFolders = async (partyId) => {
   const response = await requestFolderApi(`/folders/party/${encodeURIComponent(partyId)}`);
   const folders = Array.isArray(response)
     ? response
-    : response?.data || response?.items;
+    : response?.data || response?.items || response?.folders;
+  if (
+    !Array.isArray(folders) &&
+    typeof response?.message === 'string' &&
+    response.message.trim().toLowerCase() === 'no folder items found'
+  ) {
+    return [];
+  }
   if (!Array.isArray(folders)) {
     throw new Error('Folders API returned an unexpected list response.');
   }
@@ -390,6 +397,19 @@ export const getTimesheetAttachmentsById = async (timesheetId) => {
   const response = await request(`/${encodeURIComponent(timesheetId)}/attachments`);
   const records = getRows(response, ['attachments', 'items']);
   return records.map(normalizeTimesheetAttachment);
+};
+
+export const deleteTimesheetAttachment = async (timesheetId, attachmentId) => {
+  if (timesheetId === undefined || timesheetId === null || timesheetId === '') {
+    throw new Error('A timesheet ID is required to delete an attachment.');
+  }
+  if (attachmentId === undefined || attachmentId === null || attachmentId === '') {
+    throw new Error('An attachment ID is required to delete a timesheet attachment.');
+  }
+  return request(
+    `/${encodeURIComponent(timesheetId)}/attachments/${encodeURIComponent(attachmentId)}`,
+    { method: 'DELETE' }
+  );
 };
 
 export const saveTimesheetAttachment = async (timesheetId, attachment) => {

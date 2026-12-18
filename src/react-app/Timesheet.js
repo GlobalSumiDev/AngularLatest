@@ -1,12 +1,14 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import toastr from 'toastr';
 import Sidebar from './Sidebar';
 import config from './config';
 import { getStoredUserEmail } from './timesheetStorage';
 import {
   createTimesheet,
+  deleteTimesheetAttachment,
   getPartyId,
   getProjects,
+  getTimesheetAttachmentsById,
   getTimesheets,
   saveTimesheetAttachment,
   updateTimesheet,
@@ -47,7 +49,11 @@ const Timesheet = () => {
   const [selectedDate, setSelectedDate] = useState(getTodayDate);
   const [projectId, setProjectId] = useState('');
   const [projects, setProjects] = useState([]);
-  const [attachment, setAttachment] = useState(null);
+  const [attachments, setAttachments] = useState([]);
+  const [savedAttachments, setSavedAttachments] = useState([]);
+  const [isLoadingSavedAttachments, setIsLoadingSavedAttachments] = useState(false);
+  const [deletingAttachmentId, setDeletingAttachmentId] = useState('');
+  const attachmentIdSequence = useRef(0);
   const [entries, setEntries] = useState(
     Array.from({ length: 7 }, () => ({
       type: 'billable',
@@ -152,6 +158,36 @@ const Timesheet = () => {
   const isWeekApproved = Boolean(approvedTimesheet);
 
   useEffect(() => {
+    if (!selectedWeekTimesheet?.id) {
+      setSavedAttachments([]);
+      setIsLoadingSavedAttachments(false);
+      return;
+    }
+    if (isSubmitting) return;
+
+    let isMounted = true;
+    setSavedAttachments([]);
+    setIsLoadingSavedAttachments(true);
+    getTimesheetAttachmentsById(selectedWeekTimesheet.id)
+      .then((files) => {
+        if (isMounted) setSavedAttachments(files);
+      })
+      .catch((error) => {
+        console.error('Error loading timesheet attachments:', error);
+        if (isMounted) {
+          setFeedback(error.message || 'Unable to load timesheet attachments.');
+        }
+      })
+      .finally(() => {
+        if (isMounted) setIsLoadingSavedAttachments(false);
+      });
+
+    return () => {
+      isMounted = false;
+    };
+  }, [selectedWeekTimesheet?.id, isSubmitting]);
+
+  useEffect(() => {
     if (!weekStart) return;
 
     if (selectedWeekTimesheet) {
@@ -176,7 +212,7 @@ const Timesheet = () => {
   }, [weekStart, selectedWeekTimesheet, projects]);
 
   useEffect(() => {
-    setAttachment(null);
+    setAttachments([]);
   }, [weekStart]);
 
   const billableHours = entries.reduce(
@@ -249,10 +285,10 @@ const Timesheet = () => {
       weekDays[index].getDay() !== 6 &&
       (!Number.isFinite(Number(entry.hours)) || Number(entry.hours) <= 0)
     );
-    if (hasInvalidBillableHours) {
-      setFeedback('Billable hours must be greater than 0 on weekdays. Change the entry type for days without billable work.');
-      return;
-    }
+    // if (hasInvalidBillableHours) { Mega
+    //   setFeedback('Billable hours must be greater than 0 on weekdays. Change the entry type for days without billable work.');
+    //   return;
+    // }
     if (workHours > 0 && !projectId) {
       setFeedback('Please enter a client / project name.');
       return;
@@ -299,10 +335,28 @@ const Timesheet = () => {
           : [...currentTimesheets, savedTimesheet];
       });
 
-      if (attachment) {
-        uploadedAttachment = await uploadTimesheetAttachment(partyId, weekStart, attachment);
-        await saveTimesheetAttachment(savedTimesheet.id, uploadedAttachment);
-        setAttachment(null);
+      for (const selectedAttachment of attachments) {
+        let folderAttachment = selectedAttachment.uploadedAttachment;
+        if (!folderAttachment) {
+          folderAttachment = await uploadTimesheetAttachment(
+            partyId,
+            weekStart,
+            selectedAttachment.file
+          );
+          setAttachments((currentAttachments) =>
+            currentAttachments.map((item) =>
+              item.id === selectedAttachment.id
+                ? { ...item, uploadedAttachment: folderAttachment }
+                : item
+            )
+          );
+        }
+        uploadedAttachment = folderAttachment;
+        await saveTimesheetAttachment(savedTimesheet.id, folderAttachment);
+        uploadedAttachment = null;
+        setAttachments((currentAttachments) =>
+          currentAttachments.filter((item) => item.id !== selectedAttachment.id)
+        );
       }
 
       setFeedback('');
@@ -332,6 +386,26 @@ const Timesheet = () => {
   };
 
   const clearFeedback = () => setFeedback('');
+
+  const handleDeleteSavedAttachment = async (attachment) => {
+    const attachmentId = String(attachment.item_id);
+    setDeletingAttachmentId(attachmentId);
+    try {
+      await deleteTimesheetAttachment(selectedWeekTimesheet.id, attachmentId);
+      setSavedAttachments((currentAttachments) =>
+        currentAttachments.filter((item) => String(item.item_id) !== attachmentId)
+      );
+      setFeedback('');
+      toastr.success('Attachment deleted successfully.', '', {
+        positionClass: 'toast-bottom-right'
+      });
+    } catch (error) {
+      console.error('Error deleting timesheet attachment:', error);
+      setFeedback(error.message || 'Unable to delete the attachment.');
+    } finally {
+      setDeletingAttachmentId('');
+    }
+  };
 
   return (
     <section className="timesheet-page">
@@ -479,6 +553,59 @@ const Timesheet = () => {
           min-height: 100px;
           resize: vertical;
         }
+        .timesheet-saved-attachments {
+          margin-top: 16px;
+        }
+        .timesheet-saved-attachments > strong {
+          display: block;
+          margin-bottom: 8px;
+        }
+        .timesheet-saved-attachments > p {
+          margin: 8px 0 0;
+          color: #667085;
+        }
+        .timesheet-attachment-list {
+          display: grid;
+          gap: 8px;
+          margin: 12px 0 0;
+          padding: 0;
+          list-style: none;
+        }
+        .timesheet-attachment-item {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 12px;
+          padding: 12px;
+          border: 1px solid #e4e8f0;
+          border-radius: 7px;
+          background: #fbfcfe;
+        }
+        .timesheet-attachment-details {
+          display: grid;
+          gap: 4px;
+          min-width: 0;
+        }
+        .timesheet-attachment-details strong {
+          overflow-wrap: anywhere;
+        }
+        .timesheet-attachment-details small {
+          color: #667085;
+        }
+        .timesheet-attachment-item button {
+          flex: 0 0 auto;
+          padding: 7px 10px;
+          border: 1px solid #d0d5dd;
+          border-radius: 6px;
+          background: #fff;
+          color: #b42318;
+          font: inherit;
+          cursor: pointer;
+        }
+        .timesheet-attachment-item button:disabled {
+          color: #667085;
+          cursor: not-allowed;
+        }
         .timesheet-feedback {
           margin: 0 0 16px;
           padding: 12px 14px;
@@ -606,22 +733,8 @@ const Timesheet = () => {
                   </select>
                 </div>
               </div>
-            </section>
-            
-            <section className="timesheet-card">
-              <h2>Attachment</h2>
-              <div className="timesheet-field">
-                <label htmlFor="timesheet-attachment">Attach a file (optional)</label>
-                <input
-                  id="timesheet-attachment"
-                  type="file"
-                  key={weekStart}
-                  disabled={isWeekApproved}
-                  onChange={(event) => setAttachment(event.target.files?.[0] || null)}
-                />
-                {attachment && <small>{attachment.name} will be uploaded with this timesheet.</small>}
-              </div>
-            </section>
+            </section>           
+    
 
             <section className="timesheet-card">
               <h2>Daily entries</h2>              
@@ -633,6 +746,46 @@ const Timesheet = () => {
                       <span>{date.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</span>
                     </label>
                     <div className="timesheet-day-entry">
+                      <label htmlFor={`timesheet-hours-${index}`}>
+                        {entries[index].type === 'leave' ? 'Leave hours' : 'Work hours'}
+                      </label>
+                      <input
+                        id={`timesheet-hours-${index}`}
+                        type="number"
+                        // min={
+                        //   entries[index].type === 'billable' &&
+                        //   date.getDay() !== 0 &&
+                        //   date.getDay() !== 6
+                        //     ? '1'
+                        //     : '0'
+                        // }
+                        max="12"
+                        step="1"
+                        inputMode="decimal"
+                        value={entries[index].hours}
+                        // required={
+                        //   (entries[index].type === 'billable' &&
+                        //     date.getDay() !== 0 &&
+                        //     date.getDay() !== 6) //||
+                        //   //entries[index].type === 'leave'
+                        // }
+                        disabled={isWeekApproved}
+                        onChange={(event) => {
+                          const nextHours = event.target.value;
+                          const currentHours = Number(entries[index].hours) || 0;
+                          const hoursForOtherDays = totalHours - currentHours;
+                          const nextTotal = hoursForOtherDays + (Number(nextHours) || 0);
+                          if (Number(nextHours) > 12) {
+                            setFeedback('Daily hours cannot exceed 12.');
+                            return;
+                          }
+                          // if (nextTotal > 40) {
+                          //   setFeedback('The weekly total cannot exceed 40 hours.');
+                          //   return;
+                          // }
+                          updateEntry(index, { hours: nextHours });
+                        }}
+                      />
                       <select
                         aria-label={`Entry type for ${date.toLocaleDateString()}`}
                         value={entries[index].type}
@@ -682,46 +835,6 @@ const Timesheet = () => {
                           <option value="other">Other</option>
                         </select>
                       )}
-                      <label htmlFor={`timesheet-hours-${index}`}>
-                        {entries[index].type === 'leave' ? 'Leave hours' : 'Work hours'}
-                      </label>
-                      <input
-                        id={`timesheet-hours-${index}`}
-                        type="number"
-                        min={
-                          entries[index].type === 'billable' &&
-                          date.getDay() !== 0 &&
-                          date.getDay() !== 6
-                            ? '1'
-                            : '0'
-                        }
-                        max="12"
-                        step="1"
-                        inputMode="decimal"
-                        value={entries[index].hours}
-                        required={
-                          (entries[index].type === 'billable' &&
-                            date.getDay() !== 0 &&
-                            date.getDay() !== 6) //||
-                          //entries[index].type === 'leave'
-                        }
-                        disabled={isWeekApproved}
-                        onChange={(event) => {
-                          const nextHours = event.target.value;
-                          const currentHours = Number(entries[index].hours) || 0;
-                          const hoursForOtherDays = totalHours - currentHours;
-                          const nextTotal = hoursForOtherDays + (Number(nextHours) || 0);
-                          if (Number(nextHours) > 12) {
-                            setFeedback('Daily hours cannot exceed 12.');
-                            return;
-                          }
-                          // if (nextTotal > 40) {
-                          //   setFeedback('The weekly total cannot exceed 40 hours.');
-                          //   return;
-                          // }
-                          updateEntry(index, { hours: nextHours });
-                        }}
-                      />
                     </div>
                   </div>
                 ))}
@@ -733,6 +846,86 @@ const Timesheet = () => {
                 )}
                 {leaveHours > 0 && <span>Leave: {leaveHours.toFixed(2)} hours</span>}
                 <span>Total: {totalHours.toFixed(2)} hours</span>
+              </div>
+            </section>
+
+                    <section className="timesheet-card">
+              <h2>Attachment</h2>
+              <div className="timesheet-field">
+                <label htmlFor="timesheet-attachment">Attach files (optional)</label>
+                <input
+                  id="timesheet-attachment"
+                  type="file"
+                  multiple
+                  key={weekStart}
+                  disabled={isWeekApproved || isSubmitting}
+                  onChange={(event) => {
+                    const selectedFiles = Array.from(event.target.files || []).map((file) => {
+                      const id = attachmentIdSequence.current;
+                      attachmentIdSequence.current += 1;
+                      return { id, file, uploadedAttachment: null };
+                    });
+                    setAttachments((currentAttachments) => [
+                      ...currentAttachments,
+                      ...selectedFiles
+                    ]);
+                    event.target.value = '';
+                  }}
+                />
+                {attachments.length > 0 && (
+                  <ul className="timesheet-attachment-list" aria-label="Selected attachments">
+                    {attachments.map(({ id, file, uploadedAttachment: uploadedFile }) => (
+                      <li className="timesheet-attachment-item" key={id}>
+                        <div className="timesheet-attachment-details">
+                          <strong>{file.name}</strong>
+                          {uploadedFile && <small>Uploaded; waiting to link to the timesheet.</small>}
+                        </div>
+                        <button
+                          type="button"
+                          disabled={isWeekApproved || isSubmitting || Boolean(uploadedFile)}
+                          onClick={() =>
+                            setAttachments((currentAttachments) =>
+                              currentAttachments.filter((item) => item.id !== id)
+                            )
+                          }
+                        >
+                          {uploadedFile ? 'Uploaded' : 'Remove'}
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                {selectedWeekTimesheet && (
+                  <div className="timesheet-saved-attachments">
+                    <strong>Attached files</strong>
+                    {isLoadingSavedAttachments ? (
+                      <p>Loading attachments…</p>
+                    ) : savedAttachments.length > 0 ? (
+                      <ul className="timesheet-attachment-list" aria-label="Saved attachments">
+                        {savedAttachments.map((file) => (
+                          <li className="timesheet-attachment-item" key={file.item_id}>
+                            <strong>{file.item_name}</strong>
+                            <button
+                              type="button"
+                              disabled={
+                                isWeekApproved ||
+                                isSubmitting ||
+                                deletingAttachmentId === String(file.item_id)
+                              }
+                              onClick={() => handleDeleteSavedAttachment(file)}
+                            >
+                              {deletingAttachmentId === String(file.item_id)
+                                ? 'Deleting…'
+                                : 'Remove'}
+                            </button>
+                          </li>
+                        ))}
+                      </ul>
+                    ) : (
+                      <p>No attachments uploaded for this timesheet.</p>
+                    )}
+                  </div>
+                )}
               </div>
             </section>
 

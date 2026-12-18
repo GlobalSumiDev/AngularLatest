@@ -406,7 +406,7 @@ const TimesheetApprovals = () => {
         .timesheet-entry-section h5 {
           margin: 0 0 10px;
           color: #344054;
-          font-size: 13px;
+          font-size: 13px;          
         }
         .timesheet-entry-grid {
           display: grid;
@@ -660,6 +660,24 @@ const TimesheetApprovals = () => {
                             </div>
                           )}
                         </div>
+                        
+                        <section className="timesheet-entry-section">
+                          <h5>Date and time entries</h5>
+                          <div className="timesheet-entry-grid">
+                            {timesheet.entries.map((entry, index) => (
+                              <div className="timesheet-entry-day" key={`${timesheet.id}-${index}`}>
+                                <strong>{formatEntryDate(entry.date, index)}</strong>
+                                <strong>{Number(entry.hours || 0).toFixed(2)} hours</strong>
+                                <span className="timesheet-entry-type">{entry.type}</span>
+                                {entry.leaveType && <span>{entry.leaveType}</span>}
+                                {entry.type === 'non-billable' && entry.nonBillableReason && (
+                                  <span className="timesheet-entry-reason">{entry.nonBillableReason}</span>
+                                )}
+                              </div>
+                            ))}
+                          </div>
+                        </section>
+
                         <section className="timesheet-review-attachments">
                           <h5>Attachments</h5>
                           {attachmentErrorsByTimesheetId[String(timesheet.id)] ? (
@@ -685,22 +703,7 @@ const TimesheetApprovals = () => {
                             <p>No files attached to this timesheet.</p>
                           )}
                         </section>
-                        <section className="timesheet-entry-section">
-                          <h5>Date and time entries</h5>
-                          <div className="timesheet-entry-grid">
-                            {timesheet.entries.map((entry, index) => (
-                              <div className="timesheet-entry-day" key={`${timesheet.id}-${index}`}>
-                                <strong>{formatEntryDate(entry.date, index)}</strong>
-                                <strong>{Number(entry.hours || 0).toFixed(2)} hours</strong>
-                                <span className="timesheet-entry-type">{entry.type}</span>
-                                {entry.leaveType && <span>{entry.leaveType}</span>}
-                                {entry.type === 'non-billable' && entry.nonBillableReason && (
-                                  <span className="timesheet-entry-reason">{entry.nonBillableReason}</span>
-                                )}
-                              </div>
-                            ))}
-                          </div>
-                        </section>
+                        
                         <div className="timesheet-record-review">
                           {timesheet.status === 'pending' ? (
                             <>
