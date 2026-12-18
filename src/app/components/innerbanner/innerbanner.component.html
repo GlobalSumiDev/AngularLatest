@@ -4,11 +4,22 @@
       <h6 class="sub-title">{{ subTitle }}</h6>
       <div class="bot-line"></div>
       <h1>{{ heading }}</h1>
-      <div class="btn-group">
-        <a [routerLink]="['/contactus']" fragment="letstalk">{{btnText}}
-          <span class="right-arrow">
-            <img src="./assets/images/button-arrow.png" alt="button-arrow" /> </span>
-        </a>
+      <div class="banner-actions">
+      
+        <div class="btn-group">
+          <a [routerLink]="['/contactus']" fragment="letstalk">{{btnText}}
+            <span class="right-arrow">
+              <img src="./assets/images/button-arrow.png" alt="button-arrow" /> </span>
+          </a>
+        </div>
+        <div class="btn-group" *ngIf="showLogin">
+  <button
+    type="button"
+    class="login-button"
+    (click)="openLogin()">
+    Login
+  </button>
+</div>
       </div>
     </div>
   </div>

@@ -2,6 +2,7 @@ import { Component } from '@angular/core';
 import { SidebarComponent } from '../sidebar/sidebar.component';
 import { CommonModule } from '@angular/common';
 import { InnerbannerComponent } from '../../../components/innerbanner/innerbanner.component';
+import { APP_CONFIG } from '../../../config/config-app';
 
 @Component({
   selector: 'app-searchblox',
@@ -15,5 +16,5 @@ export class SearchbloxComponent {
   toggleSidebar() {
     this.isActive = !this.isActive;
   }
-  sourcePath = "https://www.searchblox.com/enterprise-search"
+  readonly loginUrl = APP_CONFIG.agenUrl;
 }

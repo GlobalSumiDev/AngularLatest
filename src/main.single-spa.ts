@@ -102,7 +102,7 @@ registerApplication({
 registerApplication({
   name: 'react-app',
   app: () => import('./react-app/react-spa'),
-  activeWhen: ['/welcomePage',`/addEmployee`,`/userPage`,`/folderPage`],
+  activeWhen: ['/welcomePage',`/addEmployee`,`/userPage`,`/folderPage`,`/reportPage`],
 });
 
 // Start single-spa

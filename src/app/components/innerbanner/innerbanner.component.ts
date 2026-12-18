@@ -1,4 +1,5 @@
 import { AfterViewInit, Component, ElementRef, EventEmitter, Input, Output, ViewChild } from '@angular/core';
+import { CommonModule } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { Router, NavigationEnd } from '@angular/router';
 import { filter } from 'rxjs/operators';
@@ -6,7 +7,7 @@ import { filter } from 'rxjs/operators';
 @Component({
   selector: 'app-innerbanner',
   standalone: true,
-  imports: [RouterLink],
+  imports: [CommonModule, RouterLink],
   templateUrl: './innerbanner.component.html',
   styleUrl: './innerbanner.component.scss'
 })
@@ -15,6 +16,7 @@ export class InnerbannerComponent {
   @Input() subTitle: string | undefined;
   @Input() heading: string | undefined;
   @Input() btnText: string | undefined;
+  @Input() showLogin = false;
   @Input() backgroundUrl: string | undefined;
 
   constructor(private router: Router) { }
@@ -30,7 +32,11 @@ export class InnerbannerComponent {
       }, 2000);
     });
   }
+@Input() loginUrl: string = '';
 
+openLogin() {
+  window.open(this.loginUrl, '_blank');
+}
   removeFragment() {
     const currentUrl = this.router.url;
     if (currentUrl.includes('#')) {

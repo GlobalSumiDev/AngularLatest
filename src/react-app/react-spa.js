@@ -30,6 +30,7 @@ import App from './App';
 import Employee from './employee';
 import User from './User';
 import Folder from './Folder';
+import Report from './Report';
 
 
 const RootComponent = () => {
@@ -40,6 +41,7 @@ const RootComponent = () => {
         <Route path="/addEmployee" element={<Employee />} />
         <Route path="/userPage" element={<User />} />
         <Route path="/folderPage" element={<Folder />} />
+        <Route path="/reportPage" element={<Report />} />
 
       </Routes>
     </BrowserRouter>

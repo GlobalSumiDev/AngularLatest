@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import Sidebar from './Sidebar';
 import config from './config';
-const App = () => {
+const App = ({ activePage = 'folders', pageTitle = 'Employee Home' }) => {
   useEffect(() => {
     const style = document.createElement('style');
     style.id = 'welcome-page-styles';
@@ -383,10 +383,10 @@ const App = () => {
     return (
       <section className="welcome-page-container">
         <div className="welcome-main-layout">
-          <Sidebar />
+          <Sidebar activePage={activePage} />
           <div className="welcome-container">
             <div className="welcome-card">
-              <h2 className="welcome-title">Employee Home</h2>
+              <h2 className="welcome-title">{pageTitle}</h2>
               <div className="alert-danger">{error}</div>
               <p className="text-muted">Redirecting to login...</p>
             </div>
@@ -400,14 +400,14 @@ const App = () => {
     <section className="welcome-page-container">
       <div className="welcome-main-layout">
         <Sidebar
-          activePage="folders"
+          activePage={activePage}
           onShowEmployees={handleShowEmployees}
           onShowFolders={handleShowFolders}
         />
 
         <div className="welcome-container">
           <div className="welcome-card">
-            <h3 className="welcome-title">Employee Home</h3>
+            <h3 className="welcome-title">{pageTitle}</h3>
 
             {error && <div className="alert-danger">{error}</div>}
 

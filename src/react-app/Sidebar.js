@@ -131,6 +131,14 @@ const Sidebar = ({ onShowEmployees, onShowFolders, activePage }) => {
 
         {isAdmin && (
           <li
+            className={activePage === 'report' ? 'active' : ''}
+            onClick={() => { window.location.href = '/reportPage'; }}>
+            <span className="menu-icon">📊</span><span>Report</span>
+          </li>
+        )}
+
+        {isAdmin && (
+          <li
             className={activePage === 'add-beneficiary' ? 'active' : ''}
             onClick={() => alert('Add Beneficiary coming soon!')}>
             <span className="menu-icon">➕</span><span>Add Beneficiary</span>
