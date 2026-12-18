@@ -98,11 +98,11 @@ registerApplication({
   activeWhen: () => true, // Always active (for header/footer)
 });
 
-// Register React app (only /welcomePage route, mount inside #react-root)
+// Register React app routes, mounting inside #react-root
 registerApplication({
   name: 'react-app',
   app: () => import('./react-app/react-spa'),
-  activeWhen: ['/welcomePage',`/addEmployee`,`/userPage`,`/folderPage`,`/reportPage`],
+  activeWhen: ['/welcomePage', '/addEmployee', '/userPage', '/folderPage', '/timesheetPage', '/timesheetApprovalsPage',`/reportPage`],
 });
 
 // Start single-spa

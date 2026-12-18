@@ -98,6 +98,7 @@ export class AuthenticationService {
  
   private tokenKey = 'authToken';
   private currentUserEmailKey = 'currentUserEmail';
+  
 
   private currentUserSubject: BehaviorSubject<any>;
   public currentUser: Observable<any>;
