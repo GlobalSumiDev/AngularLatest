@@ -37,6 +37,9 @@ export class InnerbannerComponent {
 openLogin() {
   window.open(this.loginUrl, '_blank');
 }
+agenticAILogin(): void {
+    window.location.href = '/agentic-ai/login';
+}
   removeFragment() {
     const currentUrl = this.router.url;
     if (currentUrl.includes('#')) {

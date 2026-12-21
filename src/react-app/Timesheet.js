@@ -387,6 +387,14 @@ const Timesheet = () => {
 
   const clearFeedback = () => setFeedback('');
 
+  const changeSelectedWeek = (weekOffset) => {
+    if (!selectedDate) return;
+    const date = new Date(`${selectedDate}T00:00:00`);
+    date.setDate(date.getDate() + weekOffset * 7);
+    setSelectedDate(formatDateInput(date));
+    clearFeedback();
+  };
+
   const handleDeleteSavedAttachment = async (attachment) => {
     const attachmentId = String(attachment.item_id);
     setDeletingAttachmentId(attachmentId);
@@ -467,6 +475,35 @@ const Timesheet = () => {
           color: #344054;
           font-size: 14px;
           font-weight: 600;
+        }
+        .timesheet-date-navigation {
+          display: flex;
+          align-items: center;
+          gap: 8px;
+        }
+        .timesheet-date-navigation input {
+          flex: 1;
+          min-width: 0;
+          width: auto;
+        }
+        .timesheet-week-button {
+          flex: 0 0 auto;
+          min-width: 42px;
+          padding: 10px 8px;
+          border: 1px solid #d0d5dd;
+          border-radius: 7px;
+          background: #fff;
+          color: #344054;
+          font: inherit;
+          font-weight: 600;
+          cursor: pointer;
+        }
+        .timesheet-week-button:hover:not(:disabled) {
+          background: #f3f5f9;
+        }
+        .timesheet-week-button:disabled {
+          color: #98a2b3;
+          cursor: not-allowed;
         }
         .timesheet-field input,
         .timesheet-field select,
@@ -703,16 +740,36 @@ const Timesheet = () => {
               <div className="timesheet-fields">
                 <div className="timesheet-field">
                   <label htmlFor="timesheet-selected-date">Select any date in the week</label>
-                  <input
-                    id="timesheet-selected-date"
-                    type="date"
-                    value={selectedDate}
-                    required
-                    onChange={(event) => {
-                      setSelectedDate(event.target.value);
-                      clearFeedback();
-                    }}
-                  />
+                  <div className="timesheet-date-navigation">
+                    <button
+                      type="button"
+                      className="timesheet-week-button"
+                      aria-label="Previous week"
+                      disabled={!selectedDate}
+                      onClick={() => changeSelectedWeek(-1)}
+                    >
+                      &lt;&lt;
+                    </button>
+                    <input
+                      id="timesheet-selected-date"
+                      type="date"
+                      value={selectedDate}
+                      required
+                      onChange={(event) => {
+                        setSelectedDate(event.target.value);
+                        clearFeedback();
+                      }}
+                    />
+                    <button
+                      type="button"
+                      className="timesheet-week-button"
+                      aria-label="Next week"
+                      disabled={!selectedDate}
+                      onClick={() => changeSelectedWeek(1)}
+                    >
+                      &gt;&gt;
+                    </button>
+                  </div>
                 </div>
                 <div className="timesheet-field">
                   <label htmlFor="timesheet-project">Client / project</label>
