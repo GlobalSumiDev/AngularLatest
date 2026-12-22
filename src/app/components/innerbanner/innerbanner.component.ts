@@ -17,6 +17,7 @@ export class InnerbannerComponent {
   @Input() heading: string | undefined;
   @Input() btnText: string | undefined;
   @Input() showLogin = false;
+  @Input() showgenaiLogin = false;
   @Input() backgroundUrl: string | undefined;
 
   constructor(private router: Router) { }
@@ -34,11 +35,12 @@ export class InnerbannerComponent {
   }
 @Input() loginUrl: string = '';
 
-openLogin() {
-  window.open(this.loginUrl, '_blank');
+agenticAiLogin(): void {
+    //window.location.href = '/agentic-ai/login';
+    window.open("/agentic-ai/login", "_blank");
 }
-agenticAILogin(): void {
-    window.location.href = '/agentic-ai/login';
+genAiLogin(): void {    
+    window.open("/gen-ai/login", "_blank");
 }
   removeFragment() {
     const currentUrl = this.router.url;
